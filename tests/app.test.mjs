@@ -366,7 +366,7 @@ test('approving fills the first group with room and saves every group, once; rem
     /Removed example\.net\. Macros stop reading it now; pages can show items already read from it for up to an hour\./,
   );
   assert.match(ui.text(), /12 of 100 used/);
-  assert.ok(rowText(ui).includes('www.example.net'));
+  assert.ok(rowText(ui).some((text) => text === 'www.example.net'));
 });
 
 test('with all 100 used, approving is off and the reason is given', async () => {
