@@ -36,10 +36,21 @@ function environments(args, variadic) {
  * 20 minutes. FORGE_INDEX_WAIT_SECONDS bounds the wait (default 1800). A failed listing (no index
  * yet, or an older CLI) leaves the decision to deploy.
  */
+/**
+ * A number of seconds (0 or more) from the environment, else the default: a typo must not become
+ * NaN, which Atomics.wait treats as waiting forever.
+ * @param {string} name @param {number} fallback
+ */
+function seconds(name, fallback) {
+  const raw = process.env[name]?.trim();
+  const value = Number(raw);
+  return raw && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
 function waitForIndexes(environment) {
   if (!/^\s+entities:/m.test(readFileSync(`${root}/manifest.yml`, 'utf8'))) return;
-  const limit = Number(process.env.FORGE_INDEX_WAIT_SECONDS ?? 1800) * 1000;
-  const interval = Number(process.env.FORGE_INDEX_POLL_SECONDS ?? 30) * 1000;
+  const limit = seconds('FORGE_INDEX_WAIT_SECONDS', 1800) * 1000;
+  const interval = seconds('FORGE_INDEX_POLL_SECONDS', 30) * 1000;
   const started = Date.now();
   for (;;) {
     const listed = spawnSync(

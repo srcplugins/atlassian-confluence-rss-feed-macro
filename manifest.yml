@@ -1,23 +1,35 @@
 modules:
-  confluence:spaceSettings:
-    - key: rss-feed-macro
-      resource: main
+  macro:
+    - key: rss-feed
+      resource: macro
       render: native
       resolver:
         function: resolver
-      title: RSS Feed Macro for Confluence
-      route: rss-feed-macro
+      title: RSS Feed
+      description: Latest items of an RSS or Atom feed from a domain a Confluence administrator approved.
+      layout: block
+      config: true
+  confluence:globalSettings:
+    - key: rss-feed-settings
+      resource: settings
+      render: native
+      title: RSS Feed Macro
   function:
     - key: resolver
       handler: index.handler
 resources:
-  - key: main
-    path: src/app.tsx
+  - key: macro
+    path: src/macro.tsx
+  - key: settings
+    path: src/settings.tsx
 permissions:
   scopes:
-    - read:space:confluence
+    - storage:app
+  external:
+    configurable:
+      enabled: true
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/bb9c9b11-bab9-4c60-805f-898ba6f06003
   runtime:
     name: nodejs24.x
     memoryMB: 256

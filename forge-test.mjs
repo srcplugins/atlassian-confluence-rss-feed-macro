@@ -12,7 +12,11 @@ export const product = 'confluence';
  * and its own marked fixtures. Name each shared fixture the journeys write (another app's space,
  * the administrator's personal space) so those runs take turns.
  */
-export const leaseUses = ['app:rss-feed-macro', 'confluence:rss-feed-macro-fixture'];
+export const leaseUses = [
+  'app:rss-feed-macro',
+  'confluence:rss-feed-macro-fixture',
+  'confluence:admin-personal-space',
+];
 
 const step = (name, command, env = {}, more = {}) => ({ name, command, env, ...more });
 const prerequisite = (name, command) => step(name, command, {}, { prerequisite: true });

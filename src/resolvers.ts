@@ -1,28 +1,30 @@
 import { resolveSafely } from './shared/resolver.mjs';
-import { createConfluence, type ConfluenceDeps } from './integration';
 import { requireLicense, type AppLicense } from './license';
-import { createService, UserError } from './service';
+import { createService, UserError, type Fetch, type Store } from './service';
 
 type ResolverRequest = { context?: unknown; payload?: unknown } | null | undefined;
 
 export function registerResolvers({
   Resolver,
-  api,
-  route,
+  fetch,
+  store,
   appContext,
-}: ConfluenceDeps & {
+}: {
   Resolver: typeof import('@forge/resolver').default;
+  fetch: Fetch;
+  store: Store;
   appContext(): AppLicense;
 }) {
-  const service = createService({ confluence: createConfluence({ api, route }) });
+  const service = createService({ fetch, store });
   const resolver = new Resolver();
-  resolver.define('load', (request: ResolverRequest) =>
+  resolver.define('feed', (request: ResolverRequest) =>
     resolveSafely(
       () => {
         requireLicense(appContext());
-        return service.load(request?.context, request?.payload);
+        return service.load(request?.payload);
       },
       (error) => error instanceof UserError,
+      "The feed couldn't be loaded. Reload the page to try again.",
     ),
   );
   return resolver.getDefinitions();

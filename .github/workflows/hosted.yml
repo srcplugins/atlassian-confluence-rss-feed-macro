@@ -180,15 +180,42 @@ jobs:
           fi
           echo "passed_locally=$local" >> "$GITHUB_OUTPUT"
 
+  # A new plugin's pushes come before its acceptance environment is filled (onboard's hand-off to
+  # sunny): a push then skips the suite with a notice instead of failing on the missing
+  # configuration. Only pushes: a pull request, Publish or a manual run still fails without it.
+  ready:
+    name: Acceptance environment
+    if: github.event_name == 'push'
+    runs-on: ${{ github.event.repository.private && 'px-0' || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    environment: acceptance
+    outputs:
+      filled: ${{ steps.filled.outputs.filled }}
+    steps:
+      - name: Check it is filled
+        id: filled
+        env:
+          FORGE_TEST_CONFIG: ${{ secrets.FORGE_TEST_CONFIG }}
+        run: |
+          if [ -n "$FORGE_TEST_CONFIG" ]; then
+            echo "filled=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          note="The acceptance environment has no FORGE_TEST_CONFIG yet, so this push runs no hosted suite. Fill it from sunny (forge-test config, then forge-test secrets --repo $GITHUB_REPOSITORY --env acceptance); the next push runs the suite."
+          echo "::notice::$note"
+          echo "$note" >> "$GITHUB_STEP_SUMMARY"
+          echo "filled=false" >> "$GITHUB_OUTPUT"
+
   # Hosted jobs here take turns (the concurrency group below), and GitHub shows a waiting one only
   # as "waiting for a pending job". This job runs beside it, outside the group, and says which run
   # it waits for and that it starts by itself.
   queue:
     name: Queue
-    needs: scope
+    needs: [scope, ready]
     # The same condition as the suite's, so the notice shows only for a run that will start one.
     if: >-
-      !cancelled() && needs.scope.result != 'failure' && needs.scope.outputs.version_only != 'true' &&
+      !cancelled() && needs.scope.result != 'failure' && needs.ready.result != 'failure' &&
+      needs.ready.outputs.filled != 'false' && needs.scope.outputs.version_only != 'true' &&
       needs.scope.outputs.has_suite != 'false' && needs.scope.outputs.passed_locally != 'true' &&
       needs.scope.outputs.hosted_none != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -226,10 +253,12 @@ jobs:
 
   hosted:
     name: Hosted suite
-    needs: scope
-    # Pull requests from forks get no environment secrets. Runs that aren't pushes skip `scope`.
+    needs: [scope, ready]
+    # Pull requests from forks get no environment secrets. Runs that aren't pushes skip `scope`
+    # and `ready`.
     if: >-
-      !cancelled() && needs.scope.result != 'failure' && needs.scope.outputs.version_only != 'true' &&
+      !cancelled() && needs.scope.result != 'failure' && needs.ready.result != 'failure' &&
+      needs.ready.outputs.filled != 'false' && needs.scope.outputs.version_only != 'true' &&
       needs.scope.outputs.has_suite != 'false' && needs.scope.outputs.passed_locally != 'true' &&
       needs.scope.outputs.hosted_none != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -335,10 +364,27 @@ jobs:
           JIRA_SESSION_MEMBER: ${{ secrets.JIRA_SESSION_MEMBER }}
           JIRA_SESSION_RESTRICTED: ${{ secrets.JIRA_SESSION_RESTRICTED }}
           JIRA_IDENTITY_FIXTURE: ${{ secrets.JIRA_IDENTITY_FIXTURE }}
+          APP_FIXTURE_FILES: ${{ secrets.APP_FIXTURE_FILES }}
         run: |
           npx forge-test mask
           npx forge-test restore
           npx forge-test mask
+          # App-specific fixture files a journey reads from .local/ (such as an Automation
+          # webhook's URL and secret): a JSON object of plain file names to JSON values. Every
+          # string inside is masked before the file is written.
+          if [ -n "$APP_FIXTURE_FILES" ]; then
+            node --input-type=module -e '
+              import { writeFileSync } from "node:fs";
+              const files = JSON.parse(process.env.APP_FIXTURE_FILES);
+              const strings = (v) => typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
+              for (const [name, value] of Object.entries(files)) {
+                if (!/^[a-z0-9][a-z0-9-]*\.json$/.test(name)) throw Error("APP_FIXTURE_FILES: unexpected file name");
+                for (const s of strings(value)) for (const line of s.split(/\r?\n/)) if (line) console.log(`::add-mask::${line}`);
+                writeFileSync(`.local/${name}`, JSON.stringify(value), { mode: 0o600 });
+              }
+              console.log(`Wrote ${Object.keys(files).length} app fixture file(s).`);
+            '
+          fi
       # Run journals carry fixture ownership between runs, encrypted to the maintainers' keys and
       # this workflow. An unresolved journal makes the next run refuse instead of ignoring
       # leftovers.

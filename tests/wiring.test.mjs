@@ -1,8 +1,7 @@
 // The deployed entry point, src/index.ts, with the real @forge/resolver dispatch and the real
 // @forge/api over a fake Forge runtime. It pins what the other tests cannot, because they inject
-// `appContext` and the SDK double: that each manifest handler exists, that the license checked is
-// the one Forge reports for the invocation, and that the read leaves as the user with the exact
-// path. Keep it when the plugin grows: add each new handler and resolver here.
+// `appContext`, the fetch and the store: that each manifest handler exists, that the resolver the
+// macro calls is registered, and that the license checked is the one Forge reports.
 import './support/typescript-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,15 +13,14 @@ import { runtime } from './support/forge-entry.mjs';
 const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
 const licensed = { environmentType: 'PRODUCTION', license: { active: true } };
 const refusal = /has no active subscription on this site/;
-const space = { id: '42', key: 'TEST', name: 'Synthetic space', type: 'global', status: 'current' };
-// What Forge hands the function for the UI's `invoke('load')` in space 42.
+// What Forge hands the function for the macro's `invoke('feed', { url })`, before any URL is set.
 const invocation = {
-  call: { functionKey: 'load' },
-  context: { extension: { type: 'confluence:spaceSettings', space: { id: '42', key: 'TEST' } } },
+  call: { functionKey: 'feed', payload: { url: '' } },
+  payload: { url: '' },
+  context: { extension: { type: 'macro', config: {} } },
 };
 const signedIn = { principal: { accountId: 'synthetic-user' } };
 
-// The runtime exists before the module loads, as in Forge.
 runtime(licensed);
 const entry = await import('../src/index.ts');
 
@@ -34,22 +32,17 @@ test('every manifest function names an export of src/index.ts', () => {
   }
 });
 
-test('the resolver reads the space as the user, under the license Forge reports', async () => {
+test('the feed resolver checks the license Forge reports before anything else', async () => {
   for (const [state, app, allowed] of licenseStates) {
-    const requests = runtime(app, { body: space });
+    const requests = runtime(app);
     const result = await entry.handler(structuredClone(invocation), signedIn);
-    if (allowed) {
-      assert.deepEqual(result, {
-        ok: true,
-        value: { spaceId: '42', spaceKey: 'TEST', name: 'Synthetic space' },
-      });
-      assert.deepEqual(requests, [
-        { provider: 'user', remote: 'confluence', path: '/wiki/api/v2/spaces/42', method: 'GET' },
-      ]);
-    } else {
-      assert.equal(result.ok, false, state);
-      assert.match(result.error, refusal, state);
-      assert.deepEqual(requests, [], state);
-    }
+    assert.equal(result.ok, false, state);
+    assert.match(result.error, allowed ? /Edit the macro and enter a feed URL\./ : refusal, state);
+    assert.deepEqual(requests, [], state);
   }
+});
+
+test('the settings page, which only calls Atlassian from the browser, declares no resolver', () => {
+  for (const module of manifest.modules['confluence:globalSettings'])
+    assert.equal(module.resolver, undefined, module.key);
 });
