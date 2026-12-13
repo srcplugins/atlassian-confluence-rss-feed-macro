@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "features": [
+    {
+      "id": "RSS-01",
+      "behavior": "A macro pointing at a feed on an approved domain shows the feed's title and the chosen number of items, again from the app's cache on a second view, and in the compact layout",
+      "suite": "tests/hosted/rss-feed.features.spec.mjs",
+      "fixture": "Two journaled administrator pages in the marked fixture space holding the macro (list with 3 items; compact with 2 items and no excerpts) for https://blog.github.com/feed/",
+      "assertion": "Each view shows the GitHub Blog heading and exactly the configured number of item links to blog.github.com, with no refresh-failure note",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs", "tests/feed.test.mjs", "tests/app.test.mjs"]
+    },
+    {
+      "id": "RSS-03",
+      "behavior": "A macro pointing at a feed on a domain nobody approved asks for the domain's approval and shows no items",
+      "suite": "tests/hosted/rss-feed.features.spec.mjs",
+      "fixture": "A journaled administrator page holding the macro for https://xkcd.com/atom.xml (never approved)",
+      "assertion": "The macro shows the approval message naming xkcd.com and no links to xkcd.com",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs"]
+    },
+    {
+      "id": "RSS-04",
+      "behavior": "The administrator's settings page lists the approved feed domains and approves a missing one through Atlassian's egress confirmation",
+      "suite": "tests/hosted/rss-feed.features.spec.mjs",
+      "fixture": "The app's settings page on the acceptance site as the administrator; blog.github.com is approved when missing (the app's own development setting, kept for RSS-01)",
+      "assertion": "The page shows its heading, an enabled Approve domain button and a Remove button for blog.github.com",
+      "cleanup": "none: the approved domain is the journeys' standing setting",
+      "lowerLevelTests": ["tests/app.test.mjs"]
+    },
+    {
+      "id": "RSS-05",
+      "behavior": "In the administrator's personal space, a macro pointing at a feed on an approved domain shows the feed's title and the chosen number of items",
+      "suite": "tests/hosted/rss-feed.features.spec.mjs",
+      "fixture": "One journaled administrator page in the administrator's own personal space (verified as the API account's personal space, created by it; Confluence's own, unmarked, so only the run's marked page is written there) holding the macro for https://blog.github.com/feed/ with 2 items",
+      "assertion": "The page in the personal space shows the GitHub Blog heading and exactly 2 item links to blog.github.com",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/app.test.mjs"]
+    },
+    {
+      "id": "RSS-06",
+      "behavior": "Options chosen in the macro's classic config panel in the editor are saved in the page as plain string values and shape the published macro",
+      "suite": "tests/hosted/rss-feed.features.spec.mjs",
+      "fixture": "A journaled administrator page in the marked fixture space holding the macro for https://blog.github.com/feed/, edited in the page editor: Dates Relative, Layout Compact, Items 2, then published",
+      "assertion": "The page's stored macro parameters hold every option as a string (dates relative, layout compact, count 2), and the published page shows exactly 2 item links with relative dates",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/app.test.mjs"]
+    }
+  ]
+}

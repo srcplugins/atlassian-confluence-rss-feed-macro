@@ -123,15 +123,19 @@ Production dependencies included in this app and its UI bundles.
 | @floating-ui/dom | 1.8.0 | MIT |
 | @floating-ui/utils | 0.2.12 | MIT |
 | @forge/api | 8.1.0 | SEE LICENSE IN LICENSE.txt |
+| @forge/api | 8.5.1 | SEE LICENSE IN LICENSE.txt |
 | @forge/auth | 1.0.0 | SEE LICENSE IN LICENSE.txt |
 | @forge/bridge | 7.0.0 | SEE LICENSE IN LICENSE.txt |
 | @forge/egress | 3.0.0 | SEE LICENSE IN LICENSE.txt |
+| @forge/egress | 3.0.1 | SEE LICENSE IN LICENSE.txt |
 | @forge/i18n | 1.0.0 | SEE LICENSE IN LICENSE.txt |
 | @forge/i18n | 1.0.2 | SEE LICENSE IN LICENSE.txt |
+| @forge/kvs | 2.1.3 | SEE LICENSE IN LICENSE.txt |
 | @forge/manifest | 13.5.0 | SEE LICENSE IN LICENSE.txt |
 | @forge/manifest | 13.9.1 | SEE LICENSE IN LICENSE.txt |
 | @forge/react | 12.2.0 | SEE LICENSE IN LICENSE.txt |
 | @forge/resolver | 2.0.0 | SEE LICENSE IN LICENSE.txt |
+| @forge/util | 4.1.0 | SEE LICENSE IN LICENSE.txt |
 | @formatjs/ecma402-abstract | 2.3.6 | MIT |
 | @formatjs/fast-memoize | 2.2.7 | MIT |
 | @formatjs/icu-messageformat-parser | 2.11.4 | MIT |
@@ -143,6 +147,7 @@ Production dependencies included in this app and its UI bundles.
 | @jridgewell/resolve-uri | 3.1.3 | MIT |
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT |
 | @jridgewell/trace-mapping | 0.3.31 | MIT |
+| @nodable/entities | 3.1.0 | MIT |
 | @opentelemetry/api | 1.10.0 | Apache-2.0 |
 | @popperjs/core | 2.11.8 | MIT |
 | @sentry-internal/tracing | 7.106.0 | MIT |
@@ -164,6 +169,7 @@ Production dependencies included in this app and its UI bundles.
 | @types/react-reconciler | 0.28.9 | MIT |
 | ajv | 8.20.0 | MIT |
 | ajv-formats | 2.1.1 | MIT |
+| anynum | 1.0.1 | MIT |
 | argparse | 2.0.1 | Python-2.0 |
 | babel-plugin-macros | 3.1.0 | MIT |
 | balanced-match | 4.0.4 | MIT |
@@ -179,7 +185,7 @@ Production dependencies included in this app and its UI bundles.
 | css-box-model | 1.2.1 | MIT |
 | css-color-names | 0.0.4 | MIT |
 | css-select | 5.2.2 | BSD-2-Clause |
-| css-what | 6.2.2 | BSD-2-Clause |
+| css-what | 8.1.0 | BSD-2-Clause |
 | csstype | 3.2.4 | MIT |
 | date-fns | 2.30.0 | MIT |
 | debug | 4.4.3 | MIT |
@@ -200,13 +206,15 @@ Production dependencies included in this app and its UI bundles.
 | exenv | 1.2.2 | BSD-3-Clause |
 | fast-deep-equal | 3.1.3 | MIT |
 | fast-uri | 3.1.9 | BSD-3-Clause |
+| fast-xml-builder | 1.3.2 | MIT |
+| fast-xml-parser | 5.12.1 | MIT |
 | final-form | 4.20.10 | MIT |
 | final-form-focus | 1.1.2 | MIT |
 | find-root | 1.1.0 | MIT |
 | focus-lock | 1.3.6 | MIT |
 | focus-trap | 2.4.6 | MIT |
 | function-bind | 1.1.2 | MIT |
-| glob | 14.0.3 | BlueOak-1.0.0 |
+| glob | 14.0.7 | BlueOak-1.0.0 |
 | hash-wasm | 4.13.0 | MIT |
 | hasown | 2.0.4 | MIT |
 | headers-utils | 3.0.2 | MIT |
@@ -218,6 +226,7 @@ Production dependencies included in this app and its UI bundles.
 | intl-messageformat | 10.7.18 | BSD-3-Clause |
 | is-arrayish | 0.2.1 | MIT |
 | is-core-module | 2.18.0 | MIT |
+| is-unsafe | 2.0.3 | MIT |
 | js-tokens | 4.0.0 | MIT |
 | jsesc | 3.1.0 | MIT |
 | json-parse-even-better-errors | 2.3.1 | MIT |
@@ -232,7 +241,7 @@ Production dependencies included in this app and its UI bundles.
 | memoize-one | 6.0.0 | MIT |
 | mime-db | 1.52.0 | MIT |
 | mime-types | 2.1.35 | MIT |
-| minimatch | 11.0.4 | BlueOak-1.0.0 |
+| minimatch | 11.0.10 | BlueOak-1.0.0 |
 | minipass | 7.1.3 | BlueOak-1.0.0 |
 | ms | 2.1.3 | MIT |
 | nth-check | 2.1.1 | BSD-2-Clause |
@@ -243,6 +252,7 @@ Production dependencies included in this app and its UI bundles.
 | parse5 | 7.3.0 | MIT |
 | parse5-htmlparser2-tree-adapter | 7.1.0 | MIT |
 | parse5-parser-stream | 7.1.2 | MIT |
+| path-expression-matcher | 1.6.2 | MIT |
 | path-parse | 1.0.7 | MIT |
 | path-scurry | 3.0.3 | BlueOak-1.0.0 |
 | path-type | 4.0.0 | MIT |
@@ -284,6 +294,7 @@ Production dependencies included in this app and its UI bundles.
 | scheduler | 0.23.2 | MIT |
 | shallow-equal | 3.1.0 | MIT |
 | source-map | 0.5.7 | BSD-3-Clause |
+| strnum | 2.5.1 | MIT |
 | stylis | 4.2.0 | MIT |
 | supports-preserve-symlinks-flag | 1.0.0 | MIT |
 | tabbable | 1.1.3 | MIT |
@@ -300,5 +311,6 @@ Production dependencies included in this app and its UI bundles.
 | warning | 4.0.3 | MIT |
 | whatwg-encoding | 3.1.1 | MIT |
 | whatwg-mimetype | 4.0.0 | MIT |
+| xml-naming | 0.3.1 | MIT |
 | yaml | 1.10.3 | ISC |
 | yaml | 2.8.3 | ISC |

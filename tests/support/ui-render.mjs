@@ -89,13 +89,15 @@ let runs = 0;
 /**
  * Mounts `src/<file>` (a fresh copy each time). `answer(name, payload, n)` is what the n-th invoke
  * (1-based, all names) returns: a value, a promise or a thrown error. Every call is recorded in
- * `ui.invokes`; `productContext` is what getContext returns.
+ * `ui.invokes`; `productContext` is what getContext returns. Any other host call (view.submit's
+ * `submit`, permissions.egress's `__permission__egressGet`, …) is recorded by name in `ui.host`
+ * and with its data in `ui.hostCalls`, and `host(cmd, data, n)` answers it when given.
  */
 export async function mount(
   file,
-  { answer, productContext = { locale: 'en_GB', timezone: 'UTC' } },
+  { answer, host, productContext = { locale: 'en_GB', timezone: 'UTC' } },
 ) {
-  const ui = { doc: null, invokes: [], host: [] };
+  const ui = { doc: null, invokes: [], host: [], hostCalls: [] };
   ui.bridge = async (cmd, data) => {
     if (cmd === 'reconcile') {
       ui.doc = data.forgeDoc;
@@ -108,7 +110,8 @@ export async function mount(
     }
     if (cmd === 'on') return { unsubscribe: () => undefined };
     ui.host.push(cmd);
-    return undefined;
+    ui.hostCalls.push({ cmd, data: structuredClone(data) });
+    return host ? host(cmd, data, ui.hostCalls.length) : undefined;
   };
   session = ui;
   await import(`${new URL(`../../src/${file}`, import.meta.url).href}?run=${++runs}`);
