@@ -21,11 +21,11 @@
     },
     {
       "id": "RSS-04",
-      "behavior": "The administrator's settings page lists the approved feed domains and approves a missing one through Atlassian's egress confirmation",
+      "behavior": "The administrator's settings page lists the approved feed domains, removes one, and approves exactly the domain of an address typed fast through Atlassian's egress confirmation",
       "suite": "tests/hosted/rss-feed.features.spec.mjs",
-      "fixture": "The app's settings page on the acceptance site as the administrator; blog.github.com is approved when missing (the app's own development setting, kept for RSS-01)",
-      "assertion": "The page shows its heading, an enabled Approve domain button and a Remove button for blog.github.com",
-      "cleanup": "none: the approved domain is the journeys' standing setting",
+      "fixture": "The app's settings page on the acceptance site as the administrator; blog.github.com is removed when approved, then approved again (the app's own development setting, kept for RSS-01) by typing https://blog.github.com/feed/ once, a 40 ms key delay with the page's CPU slowed 30 times",
+      "assertion": "After the removal the domain field has focus; the field holds every key typed and keeps focus; the preview, Atlassian's dialog and the notice name blog.github.com; the page lists it and empties the field",
+      "cleanup": "The journey ends with the domain approved again, the journeys' standing setting; after a run that stopped in between, the next run approves it",
       "lowerLevelTests": ["tests/app.test.mjs"]
     },
     {

@@ -377,8 +377,15 @@ test('with all 100 used, approving is off and the reason is given', async () => 
   assert.match(ui.text(), /100 of 100 used/);
   assert.equal(ui.button('Approve domain').disabled, true);
   await ui.type('domain', 'new.example.com');
-  assert.match(ui.text(), /You can approve up to 100 domains\. Remove one first\./);
+  assert.match(
+    ui.text(),
+    /You can approve up to 100 domains\. Remove one first, or reload the page if another administrator removed one\./,
+  );
   await ui.press('Approve domain');
+  assert.equal(
+    ui.messages()[0].text,
+    'You can approve up to 100 domains. Remove one first, or reload the page if another administrator removed one.',
+  );
   assert.deepEqual(calls(ui, '__permission__egressSet'), []);
 });
 
@@ -409,7 +416,7 @@ test('invalid, declined and unreadable states say so', async () => {
   assert.equal(unreadable.spinner(), null);
 });
 
-// Regressions from the 2026-12-01 review (rss-feed-macro#s3cz).
+// Regressions from the 2026-12-01 review.
 
 test('approving from a stale page keeps what other administrators changed since it loaded', async () => {
   const host = egressHost(['a.example.com', 'removed.example.com']);
@@ -492,7 +499,10 @@ test('a fixed input clears the error, and a full page says why before anything i
     groupKeys.map((key) => [key, Array.from({ length: 10 }, (_, i) => `${i}.${key}.example.com`)]),
   );
   const at100 = await mount('settings.tsx', { host: egressHost(full) });
-  assert.match(at100.text(), /You can approve up to 100 domains\. Remove one first\./);
+  assert.match(
+    at100.text(),
+    /You can approve up to 100 domains\. Remove one first, or reload the page if another administrator removed one\./,
+  );
 });
 
 test('the settings page names every column and says removal takes up to an hour to show', async () => {
@@ -526,6 +536,445 @@ test('items are a list, and relative dates round to the next unit', async () => 
     ui.all('ListItem').map((li) => ui.textOf(li).replace(/^D\d/, '')),
     ['now', '1 hour ago', '4 weeks ago', '11 months ago', 'last year'],
   );
+});
+
+// Regressions from the 2026-12-13 reviews.
+
+const settings = (host) => mount('settings.tsx', { host });
+const domainField = (ui) => ui.all('Textfield')[0] ?? assert.fail('no domain field');
+const errorText = (ui) => ui.all('ErrorMessage').map((m) => ui.textOf(m));
+const notices = (ui) => ui.messages().filter((m) => m.appearance !== 'information');
+/** The domains each `set` asked Atlassian to approve, in every group, in order. */
+const sent = (ui) =>
+  calls(ui, '__permission__egressSet').map((c) =>
+    c.egresses.flatMap((e) => e.configured.map((d) => d.domain)),
+  );
+
+/**
+ * The domain field as Confluence's page shows it, as measured there: a field given a `value` is put
+ * back to the last one the page received after each key, until the render that key caused arrives.
+ * Here that render always arrives one key late, as on a slow machine. A field without a `value`
+ * keeps what was typed, unless the app replaces it with a new field (another key), which starts
+ * with its `defaultValue` and has the focus only with `autoFocus`. A real browser proves the same
+ * in RSS-04.
+ */
+function hostDomain(ui) {
+  const bridge = ui.bridge;
+  const rendered = () => {
+    const { key, props } = domainField(ui);
+    return { key, props: { ...props } };
+  };
+  const initial = ({ props }) => props.value ?? props.defaultValue ?? '';
+  const onItsWay = [];
+  let received = rendered();
+  let shown = initial(received);
+  let focused = false;
+  ui.bridge = (cmd, data) => {
+    const answered = bridge(cmd, data);
+    if (cmd === 'reconcile') onItsWay.push(rendered());
+    return answered;
+  };
+  const show = () => {
+    if ('value' in received.props) shown = received.props.value;
+  };
+  const arrive = (count) => {
+    for (const next of onItsWay.splice(0, count)) {
+      const replaced = next.key !== received.key;
+      received = next;
+      if (replaced) {
+        shown = initial(next);
+        focused = Boolean(next.props.autoFocus);
+        if (focused) next.props.onFocus?.();
+      }
+      show();
+    }
+  };
+  const settle = () => arrive(onItsWay.length);
+  return {
+    /** What the page shows once every render has arrived. */
+    shown() {
+      settle();
+      return shown;
+    },
+    focused() {
+      settle();
+      return focused;
+    },
+    focus() {
+      settle();
+      focused = true;
+      received.props.onFocus?.();
+    },
+    blur() {
+      settle();
+      focused = false;
+      received.props.onBlur?.();
+    },
+    /** Types each character at the end of what the page shows, faster than it renders. */
+    async type(keys) {
+      for (const key of keys) {
+        const before = onItsWay.length;
+        shown += key;
+        received.props.onChange({ target: { value: shown } });
+        show();
+        await new Promise((r) => setImmediate(r));
+        arrive(before);
+      }
+      await tick();
+    },
+  };
+}
+/** `base`, with every egress read from the n-th on failing (1: the page's own read). */
+const readsFailFrom = (base, n) => {
+  let reads = 0;
+  return (cmd, data, call) => {
+    if (cmd === '__permission__egressGet' && ++reads >= n) throw Error('bridge');
+    return base(cmd, data, call);
+  };
+};
+const fullGroups = (missing = 0) =>
+  Object.fromEntries(
+    groupKeys.map((key, k) => [
+      key,
+      Array.from(
+        { length: k === groupKeys.length - 1 ? 10 - missing : 10 },
+        (_, i) => `${i}.${key}.example.com`,
+      ),
+    ]),
+  );
+
+test('typing dismisses only a refusal of the typed value, never the outcome of a change', async () => {
+  // Reads 1 (page) and 2 (before the change) succeed; the read after it fails.
+  const approval = await settings(readsFailFrom(egressHost(['a.example.com']), 3));
+  await approval.type('domain', 'b.example.com');
+  await approval.press('Approve domain');
+  await approval.type('domain', 'c.example.com');
+  assert.deepEqual(notices(approval), [
+    {
+      appearance: 'error',
+      title: null,
+      text: "Couldn't check whether b.example.com changed. Reload the page to see the approved domains.",
+    },
+  ]);
+  const removal = await settings(readsFailFrom(egressHost(['a.example.com']), 3));
+  await removal.press('Remove a.example.com');
+  await removal.type('domain', 'c.example.com');
+  assert.match(notices(removal)[0]?.text ?? '', /^Couldn't check whether a\.example\.com changed/);
+  const declined = await settings(egressHost([], { failSet: true }));
+  await declined.type('domain', 'b.example.com');
+  await declined.press('Approve domain');
+  await declined.type('domain', 'c.example.com');
+  assert.deepEqual(notices(declined), [
+    { appearance: 'error', title: null, text: "b.example.com wasn't approved. Try again." },
+  ]);
+  const unread = await settings(readsFailFrom(egressHost(['a.example.com']), 2));
+  await unread.type('domain', 'b.example.com');
+  await unread.press('Approve domain');
+  await unread.type('domain', 'c.example.com');
+  assert.match(notices(unread)[0]?.text ?? '', /^Couldn't read the approved domains, so nothing/);
+});
+
+test('an approval or removal the page could not check says so, and keeps the list and the entry', async () => {
+  const approval = await settings(readsFailFrom(egressHost(['a.example.com']), 3));
+  const entry = hostDomain(approval);
+  await entry.type('b.example.com');
+  await approval.press('Approve domain');
+  assert.deepEqual(
+    notices(approval).map((m) => m.appearance),
+    ['error'],
+  );
+  assert.deepEqual(rowText(approval), ['a.example.com']);
+  assert.equal(entry.shown(), 'b.example.com');
+  const removal = await settings(readsFailFrom(egressHost(['a.example.com', 'b.example.com']), 3));
+  await removal.press('Remove a.example.com');
+  assert.deepEqual(notices(removal), [
+    {
+      appearance: 'error',
+      title: null,
+      text: "Couldn't check whether a.example.com changed. Reload the page to see the approved domains.",
+    },
+  ]);
+  assert.deepEqual(rowText(removal), ['a.example.com', 'b.example.com']);
+  assert.notEqual(domainField(removal).props.autoFocus, true);
+});
+
+test('a refused value marks the field invalid, and an empty field is refused under it', async () => {
+  const ui = await settings(egressHost(['a.example.com']));
+  assert.equal(domainField(ui).props.isInvalid, false);
+  await ui.press('Approve domain');
+  assert.deepEqual(errorText(ui), [
+    'Enter a domain such as example.com, or paste an address on it.',
+  ]);
+  assert.equal(domainField(ui).props.isInvalid, true);
+  await ui.type('domain', 'b.example.com');
+  assert.deepEqual(errorText(ui), []);
+  assert.deepEqual(notices(ui), []);
+  assert.equal(domainField(ui).props.isInvalid, false);
+  await ui.type('domain', 'a.example.com');
+  assert.deepEqual(errorText(ui), ['a.example.com is already approved.']);
+  assert.equal(domainField(ui).props.isInvalid, true);
+  assert.deepEqual(calls(ui, '__permission__egressSet'), []);
+});
+
+test('the settings page shows a spinner, and no field, until the list is read', async () => {
+  const first = deferred();
+  const base = egressHost(['a.example.com']);
+  let reads = 0;
+  const ui = await settings((cmd, data, n) =>
+    cmd === '__permission__egressGet' && ++reads === 1
+      ? first.promise.then(() => base(cmd, data, n))
+      : base(cmd, data, n),
+  );
+  assert.equal(ui.spinner(), 'Loading approved domains');
+  assert.equal(ui.all('Textfield').length, 0);
+  assert.deepEqual(ui.labels(), []);
+  first.resolve();
+  await tick();
+  assert.equal(ui.spinner(), null);
+  assert.deepEqual(ui.labels(), ['Approve domain', 'Remove a.example.com']);
+});
+
+test('the domain field takes focus only when the pressed button goes', async () => {
+  // The first group full, the list not: Approve domain stays enabled and keeps focus.
+  const net = Array.from({ length: 10 }, (_, i) => `${i}.example.net`);
+  const ui = await settings(
+    egressHost({ feeds: net, 'feeds-2': ['a.example.com', 'c.example.com'] }),
+  );
+  const entry = hostDomain(ui);
+  await entry.type('b.example.com');
+  await ui.press('Approve domain');
+  assert.match(ui.text(), /Approved b\.example\.com\./);
+  assert.equal(entry.shown(), '');
+  assert.equal(entry.focused(), false);
+  await ui.press('Remove a.example.com');
+  assert.equal(entry.focused(), true);
+  // Also after the field was emptied once more, and with an entry not approved yet, which stays.
+  entry.blur();
+  await entry.type('d.example.com');
+  await ui.press('Remove c.example.com');
+  assert.equal(entry.focused(), true);
+  assert.equal(entry.shown(), 'd.example.com');
+  await ui.press('Approve domain');
+  assert.deepEqual(sent(ui).at(-1), [...net, 'b.example.com', 'd.example.com']);
+});
+
+// The domain field on a slow page.
+
+test('a feed address typed faster than the page renders is shown, previewed and approved whole', async () => {
+  const ui = await settings(egressHost([]));
+  const entry = hostDomain(ui);
+  await entry.type('https://blog.example.com/feed');
+  assert.equal(entry.shown(), 'https://blog.example.com/feed');
+  assert.match(ui.text(), /Will approve blog\.example\.com only\./);
+  await ui.press('Approve domain');
+  assert.deepEqual(sent(ui), [['blog.example.com']]);
+  assert.match(ui.text(), /Approved blog\.example\.com\./);
+  assert.equal(entry.shown(), '');
+  // The emptied field takes the next domain the same way.
+  await entry.type('news.example.com');
+  assert.equal(entry.shown(), 'news.example.com');
+  await ui.press('Approve domain');
+  assert.deepEqual(sent(ui).at(-1), ['blog.example.com', 'news.example.com']);
+  assert.equal(entry.shown(), '');
+});
+
+test('Approve pressed before the last keys are rendered approves the domain the field shows', async () => {
+  const ui = await settings(egressHost([]));
+  const entry = hostDomain(ui);
+  await entry.type('blog.example.co');
+  // The button the page still holds: the one rendered before the last key.
+  const early = ui.button('Approve domain').node.props.onClick;
+  await entry.type('m');
+  early();
+  await tick();
+  assert.deepEqual(sent(ui), [['blog.example.com']]);
+  assert.deepEqual(
+    notices(ui).map((m) => m.text),
+    ['Approved blog.example.com.'],
+  );
+  assert.equal(entry.shown(), '');
+});
+
+test('a declined approval keeps the domain, and Approve sends it again', async () => {
+  const ui = await settings(egressHost([], { failSet: true }));
+  const entry = hostDomain(ui);
+  await entry.type('blog.example.com');
+  await ui.press('Approve domain');
+  assert.equal(entry.shown(), 'blog.example.com');
+  await ui.press('Approve domain');
+  assert.deepEqual(sent(ui), [['blog.example.com'], ['blog.example.com']]);
+});
+
+test('a domain typed while an approval runs is kept, and is the one approved next', async () => {
+  const answer = deferred();
+  const ui = await settings(egressHost([], { set: answer.promise }));
+  const entry = hostDomain(ui);
+  await entry.type('example.co');
+  await ui.press('Approve domain');
+  await entry.type('m');
+  answer.resolve();
+  await tick();
+  assert.match(ui.text(), /Approved example\.co\./);
+  assert.equal(entry.shown(), 'example.com');
+  assert.match(ui.text(), /Will approve example\.com only\./);
+  await ui.press('Approve domain');
+  assert.deepEqual(sent(ui).at(-1), ['example.co', 'example.com']);
+});
+
+test('focus back in the field during an approval stays there when it empties', async () => {
+  const answer = deferred();
+  const ui = await settings(egressHost([], { set: answer.promise }));
+  const entry = hostDomain(ui);
+  await entry.type('blog.example.com');
+  await ui.press('Approve domain');
+  entry.focus();
+  answer.resolve();
+  await tick();
+  assert.equal(entry.shown(), '');
+  assert.equal(entry.focused(), true);
+});
+
+test('a removal answered while the administrator types in the field leaves the field alone', async () => {
+  const answer = deferred();
+  const base = egressHost(['a.example.com']);
+  const ui = await settings((cmd, data) =>
+    cmd === '__permission__egressDeleteDomain'
+      ? answer.promise.then(() => base(cmd, data))
+      : base(cmd, data),
+  );
+  const entry = hostDomain(ui);
+  const before = domainField(ui).key;
+  await ui.press('Remove a.example.com');
+  entry.focus();
+  await entry.type('blog.example');
+  answer.resolve();
+  await tick();
+  assert.match(ui.text(), /Removed a\.example\.com\./);
+  assert.equal(domainField(ui).key, before);
+  await entry.type('.com');
+  assert.equal(entry.shown(), 'blog.example.com');
+});
+
+test('a key pressed as the app replaces the field counts only for the field it was pressed in', async () => {
+  const ui = await settings(egressHost(['a.example.com']));
+  const entry = hostDomain(ui);
+  await entry.type('example.co');
+  // The field and the button the page still holds once the removal has put a new field there.
+  const replaced = domainField(ui).props;
+  const early = ui.button('Approve domain').node.props.onClick;
+  await ui.press('Remove a.example.com');
+  replaced.onChange({ target: { value: 'example.com' } });
+  replaced.onBlur?.();
+  await tick();
+  assert.equal(entry.shown(), 'example.co');
+  assert.match(ui.text(), /Will approve example\.co only\./);
+  // Pressed beside the replaced field, Approve means its text, which the page no longer shows.
+  early();
+  await tick();
+  assert.deepEqual(sent(ui), []);
+  assert.match(ui.text(), /example\.com wasn't approved\. Try again\./);
+  assert.equal(entry.shown(), 'example.co');
+});
+
+test('a domain edited after Approve is pressed, before Atlassian asks, is not sent as it was', async () => {
+  const read = deferred();
+  const base = egressHost([]);
+  let reads = 0;
+  // Read 1 is the page's own, 2 the one before the change.
+  const ui = await settings((cmd, data, call) =>
+    cmd === '__permission__egressGet' && ++reads === 2
+      ? read.promise.then(() => base(cmd, data, call))
+      : base(cmd, data, call),
+  );
+  const entry = hostDomain(ui);
+  await entry.type('example.co');
+  await ui.press('Approve domain');
+  await entry.type('m');
+  read.resolve();
+  await tick();
+  assert.deepEqual(sent(ui), []);
+  assert.match(ui.text(), /example\.co wasn't approved\. Try again\./);
+  assert.equal(entry.shown(), 'example.com');
+  await ui.press('Approve domain');
+  assert.deepEqual(sent(ui), [['example.com']]);
+  assert.match(ui.text(), /Approved example\.com\./);
+});
+
+test('the emptied field shows no error, and a late focus of the one it replaced counts for nothing', async () => {
+  const ui = await settings(egressHost(['a.example.com']));
+  const entry = hostDomain(ui);
+  await entry.type('b.example.com');
+  const replaced = domainField(ui).props;
+  await ui.press('Approve domain');
+  assert.equal(entry.shown(), '');
+  assert.equal(domainField(ui).props.isInvalid, false);
+  assert.deepEqual(errorText(ui), []);
+  replaced.onFocus?.();
+  await ui.press('Remove a.example.com');
+  assert.equal(entry.focused(), true);
+});
+
+test('the approval that fills the list moves focus to the field, and the hint says how to approve more', async () => {
+  const ui = await settings(egressHost(fullGroups(1)));
+  const before = domainField(ui).key;
+  await ui.type('domain', 'z.example.com');
+  await ui.press('Approve domain');
+  assert.match(ui.text(), /Approved z\.example\.com\./);
+  assert.match(ui.text(), /100 of 100 used/);
+  assert.equal(ui.button('Approve domain').disabled, true);
+  assert.notEqual(domainField(ui).key, before);
+  assert.equal(domainField(ui).props.autoFocus, true);
+  assert.deepEqual(errorText(ui), [
+    'You can approve up to 100 domains. Remove one first, or reload the page if another administrator removed one.',
+  ]);
+});
+
+test('a refusal applies to the value pressed, not one typed while the page checked it', async () => {
+  const held = deferred();
+  const base = egressHost(['a.example.com']);
+  let reads = 0;
+  const ui = await settings((cmd, data, n) =>
+    cmd === '__permission__egressGet' && ++reads === 2
+      ? held.promise.then(() => base(cmd, data, n))
+      : base(cmd, data, n),
+  );
+  ui.button('Approve domain').node.props.onClick();
+  await tick();
+  await ui.type('domain', 'b.example.com');
+  held.resolve();
+  await tick();
+  assert.equal(domainField(ui).props.isInvalid, false);
+  assert.deepEqual(errorText(ui), []);
+  assert.match(ui.text(), /Will approve b\.example\.com only\./);
+});
+
+test('a press refused because another administrator filled the list gives one reason and moves focus', async () => {
+  const host = egressHost(fullGroups(1));
+  const ui = await settings(host);
+  const before = domainField(ui).key;
+  host.groups.set('feeds-10', [...host.groups.get('feeds-10'), 'x.example.com']);
+  await ui.type('domain', 'z.example.com');
+  await ui.press('Approve domain');
+  const reason =
+    'You can approve up to 100 domains. Remove one first, or reload the page if another administrator removed one.';
+  assert.deepEqual(notices(ui), [{ appearance: 'error', title: null, text: reason }]);
+  assert.deepEqual(errorText(ui), [reason]);
+  assert.equal(domainField(ui).props.isInvalid, true);
+  assert.notEqual(domainField(ui).key, before);
+  assert.equal(ui.button('Approve domain').disabled, true);
+  assert.deepEqual(calls(ui, '__permission__egressSet'), []);
+});
+
+test('a press for the domain another administrator approved to fill the list says it is approved', async () => {
+  const host = egressHost(fullGroups(1));
+  const ui = await settings(host);
+  host.groups.set('feeds-10', [...host.groups.get('feeds-10'), 'x.example.com']);
+  await ui.type('domain', 'x.example.com');
+  await ui.press('Approve domain');
+  assert.deepEqual(notices(ui), [
+    { appearance: 'error', title: null, text: 'x.example.com is already approved.' },
+  ]);
+  assert.deepEqual(calls(ui, '__permission__egressSet'), []);
 });
 
 test('when the read before a change fails, nothing is sent and the page says so', async () => {

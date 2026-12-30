@@ -239,7 +239,7 @@ test('a foreign or malformed cache entry is ignored', async () => {
   assert.equal((await h.load()).value.items[0].title, 'Fetched');
 });
 
-// Regressions from the 2026-12-01 review (rss-feed-macro#s3cz).
+// Regressions from the 2026-12-01 review.
 
 test('a failed read is remembered for 5 minutes: views in between show its reason without fetching', async () => {
   for (const answer of [

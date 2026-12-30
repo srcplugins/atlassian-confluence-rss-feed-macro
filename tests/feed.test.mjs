@@ -162,7 +162,7 @@ test('an RSS feed with no items is a feed with no items', () => {
   });
 });
 
-// Regressions from the 2026-12-01 review (rss-feed-macro#s3cz), each read off its sample.
+// Regressions from the 2026-12-01 review, each read off its sample.
 
 test('a long run of < with no > is stripped in linear time', () => {
   const start = performance.now();

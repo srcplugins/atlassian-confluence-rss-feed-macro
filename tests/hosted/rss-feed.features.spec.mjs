@@ -1,7 +1,7 @@
 // Hosted journeys for RSS Feed Macro: marked pages in the fixture space (or the administrator's own
 // personal space) hold the macro, and the journeys read what it shows as the administrator. The
-// settings journey approves blog.github.com when it isn't approved yet (the app's own setting on
-// the owned acceptance site); xkcd.com never is.
+// settings journey removes blog.github.com and approves it again (the app's own setting on the owned
+// acceptance site); xkcd.com never is approved.
 import { randomUUID } from 'node:crypto';
 import { FixtureRun, isRunMarker, markers } from '@srcplugins/atlassian-forge-test-framework/core';
 import {
@@ -115,7 +115,32 @@ const relativeDate = /\bago\b|yesterday|last (week|month|year)/;
 
 test.describe.configure({ mode: 'serial' });
 
-test('RSS-04: the settings page lists and approves feed domains', async ({ page }) => {
+/**
+ * Types into the emptied domain field as an administrator does, and checks the field kept every
+ * key and the focus. Typed once, with a 40 ms key delay on a page slowed 30 times: when the field
+ * had a `value`, it lost letters there in every try.
+ */
+async function typeFast(page, input, text) {
+  await input.click();
+  await expect(input).toHaveValue('');
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setCPUThrottlingRate', { rate: 30 });
+  try {
+    // On a slowed page a slower machine needs longer than one action's usual limit for every key.
+    await input.pressSequentially(text, { delay: 40, timeout: 90_000 });
+  } finally {
+    await devtools.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await devtools.detach();
+  }
+  // Read once the last key's round trip has settled: right after typing, a late write isn't in yet.
+  await page.waitForTimeout(500);
+  expect(await input.inputValue(), 'the field holds every key typed').toBe(text);
+  await expect(input).toBeFocused();
+}
+
+test('RSS-04: the settings page removes a feed domain, and approves it from an address typed fast', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const { appId, environmentId } = installation(app);
   await page.goto(
@@ -128,26 +153,44 @@ test('RSS-04: the settings page lists and approves feed domains', async ({ page 
   const approve = page.getByRole('button', { name: 'Approve domain', exact: true });
   await expect(approve).toBeEnabled({ timeout: 30_000 });
   const remove = page.getByRole('button', { name: 'Remove blog.github.com', exact: true });
-  if (!(await remove.count())) {
-    // A pasted feed address approves its host.
-    await page.getByLabel('Domain to approve').fill('https://blog.github.com/feed/');
-    await expect(
-      page.getByText('Will approve blog.github.com only.', { exact: false }),
-    ).toBeVisible();
-    await approve.click();
-    // Atlassian asks the administrator to confirm a new egress domain.
-    const done = page.getByText('Approved blog.github.com.');
-    const prompt = page.getByRole('dialog');
-    await expect(done.or(prompt)).toBeVisible({ timeout: 30_000 });
-    if (await prompt.isVisible())
-      await prompt
-        .getByRole('button', { name: /allow|approve|confirm/i })
-        .last()
-        .click();
-    await expect(done).toBeVisible({ timeout: 30_000 });
-  }
-  await expect(remove).toBeVisible();
+  const input = page.getByLabel('Domain to approve', { exact: true });
   await expect(page.getByText(/\d+ of 100 used/)).toBeVisible();
+  // Removed first, so every run approves it again below. A run that stops in between leaves it
+  // missing, and the next run approves it.
+  if (await remove.count()) {
+    await remove.click();
+    await expect(page.getByText('Removed blog.github.com.', { exact: false })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(remove).toBeHidden();
+    await expect(input).toBeFocused();
+  }
+  // A feed's address approves its host.
+  await typeFast(page, input, approved);
+  await expect(
+    page.getByText('Will approve blog.github.com only.', { exact: false }),
+  ).toBeVisible();
+  await approve.click();
+  // Atlassian asks the administrator to confirm a new egress domain, and names it.
+  // A new site can show its own dialog too, so the prompt is the one with a confirming button.
+  const prompt = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('button', { name: /allow|approve|confirm/i }) })
+    .first();
+  await expect(prompt.getByText('blog.github.com', { exact: false }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  // The press took the removal's notice from above the field; the text stays.
+  await expect(input).toHaveValue(approved);
+  await prompt
+    .getByRole('button', { name: /allow|approve|confirm/i })
+    .last()
+    .click();
+  await expect(page.getByText('Approved blog.github.com.', { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(remove).toBeVisible();
+  await expect(input).toHaveValue('');
 });
 
 test('RSS-01: an approved feed shows its latest items, then again from the cache', async ({
