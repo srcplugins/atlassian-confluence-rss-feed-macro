@@ -23,7 +23,7 @@ Stop pasting release notes and status updates into Confluence pages. Insert the 
   Items show as plain text: markup, images and media are removed (a tag written as text in a plain-text title, such as `<dialog>`, stays), and excerpts are cut at 300 characters.
 - **Approved domains only.** A Confluence administrator approves each feed domain, up to 100, under **Confluence administration → Apps → RSS Feed Macro**: paste the feed's address or type its domain, and the page shows the domain it will approve. Atlassian asks them to confirm each new one. A domain covers that exact host only: `www.example.com` and `example.com` are different domains, and so are `blog.example.com` and `news.example.com`. Approve the domain exactly as the feed address spells it; for a `www.` domain or a two-label one such as `example.com`, the page names the other spelling when it isn't approved. A macro naming another domain shows "Ask a Confluence administrator to approve blog.example.com under Confluence administration → Apps → RSS Feed Macro." instead of the feed.
 - **Redirects across domains.** A feed that redirects to another domain is followed, up to five hops, when every domain on the way is approved. Otherwise the macro says "The feed at example.com redirects to feeds.example.net." followed by the request to approve it.
-- **Read when viewed, then from the app's copy for an hour.** The app reads a feed when a page that uses it is viewed. After a successful read, views for the next hour use the app's copy, and the next read asks the feed whether it changed.
+- **Read when viewed, then from the app's copy for an hour.** The app reads a feed when a page that uses it is viewed. After a successful read, views for the next hour use the app's copy, and the next read asks the feed whether it changed, when the feed supports that.
 - **The last copy when a read fails.** If a read fails, the macro shows the last copy, up to 7 days old, with its age and the reason, such as "Couldn't refresh; showing items from 3 hours ago. The feed answered HTTP 503.", or only the reason when there is no copy. It tries again after a few minutes (after the wait the feed asks for, up to an hour); views in between show the same message without contacting the feed. A domain that is no longer approved never falls back to the old copy, but a copy read less than an hour before the domain was removed, or a failure remembered before it, can still show until its time is up.
 
 The macro works in every space, personal spaces included. It isn't supported for guests and anonymous viewers.
@@ -38,7 +38,7 @@ For usage, limits and troubleshooting, see the [website documentation](https://s
 
 - **Installation:** adds the **RSS Feed** macro to the editor and the **RSS Feed Macro** page under **Confluence administration → Apps**.
 - **Approving or removing a domain** changes only which domains the app may read from.
-- **Uninstallation:** pages keep the macro and its options in their content. Uninstalling removes the app's stored feed copies and the approved domains, so after a reinstall an administrator approves the domains again.
+- **Uninstallation:** pages keep the macro and its options in their content. Uninstalling removes the approved domains, so after a reinstall an administrator approves them again. Forge keeps the app's stored feed copies for 28 days after an uninstall, but a reinstall doesn't get them back.
 
 The app never changes pages or spaces. The macro's options are saved in the page by Confluence when someone edits the macro.
 
@@ -52,7 +52,7 @@ The app also reads from the domains a Confluence administrator approves (custome
 
 ## Data
 
-For about 7 days after its last successful read (Forge can take up to 2 more days to delete an expired entry), the app stores each feed's URL, title and site link, and its latest items (up to 50, as plain text, each with its title, link, date, excerpt, author as the feed gives it, which can be an email address, and categories), when it read them, and the feed's ETag and Last-Modified. After a failed read it also stores the reason and when to try again, until the next successful read or until the entry expires. Atlassian keeps the approved domains as the app's egress settings. The macro's options are stored in the page as the macro's parameters, with the page's versions. Feed servers see requests from Atlassian's network, not from viewers, and nothing about viewers is stored or sent. The app logs only that an unexpected error happened, never feed URLs, items or users.
+For about 7 days after its last successful read (Forge can take up to 2 more days to delete an expired entry), the app stores each feed's URL, title and site link, and its latest items (up to 50, as plain text, each with its title, link, date, excerpt, author as the feed gives it, which can be an email address, and categories), when it read them, and the feed's ETag and Last-Modified. After a failed read it also stores the reason and when to try again, until the next successful read or until the entry expires. A feed that has never been read successfully still gets an entry, with its URL, the reason and when to try again, kept until that time (at most an hour; Forge can take up to 2 more days to delete it). Atlassian keeps the approved domains as the app's egress settings. The macro's options are stored in the page as the macro's parameters, with the page's versions. A feed address is used whole: a token in its query string is sent to the feed's server, and kept in the page as the macro's option and with the app's copy of the feed. Feed servers see requests from Atlassian's network, not from viewers, and nothing about viewers is stored or sent. The app logs only that an unexpected error happened, never feed URLs, items or users.
 
 ## Support
 
@@ -60,6 +60,6 @@ For questions, bug reports, or feature requests, email **support@srcplugins.com*
 
 ## License
 
-Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+Licensed under the [Apache License 2.0](LICENSE.md).
 
 Third-party components and licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
