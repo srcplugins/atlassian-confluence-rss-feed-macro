@@ -6,7 +6,7 @@
 
 Stop pasting release notes and status updates into Confluence pages. Insert the RSS Feed macro, enter an RSS or Atom feed's address, and the page shows the feed's latest items with their links. A Confluence administrator approves each domain feeds may come from, and the app reads nothing else.
 
-[Website](https://srcplugins.com/plugins/atlassian/rss-feed-macro-for-confluence/)
+[Watch the demo](https://youtu.be/9eiO23I3Fvo) · [Atlassian Marketplace](https://marketplace.atlassian.com/apps/1429367769/rss-feed-macro-for-confluence) · [Website](https://srcplugins.com/plugins/atlassian/rss-feed-macro-for-confluence/)
 
 ## Features
 
